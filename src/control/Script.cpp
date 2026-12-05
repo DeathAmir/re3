@@ -384,64 +384,103 @@ bool CStuckCarCheck::HasCarBeenStuckForAWhile(int32 id)
 
 void CRunningScript::CollectParameters(uint32* pIp, int16 total)
 {
-	for (int16 i = 0; i < total; i++){
-		float tmp;
-		uint16 varIndex;
+	if (total <= 0)
+		return;
+
+	if (total > ARRAY_SIZE(ScriptParams)) {
+		printf("Invalid SCM parameter count %d at script offset %u\n",
+			(int)total, (unsigned)*pIp);
+		total = ARRAY_SIZE(ScriptParams);
+	}
+
+	for (int16 i = 0; i < total; i++) {
+		ScriptParams[i] = 0;
+		if (*pIp >= SIZE_SCRIPT_SPACE) {
+			printf("SCM parameter read outside script space at offset %u\n", (unsigned)*pIp);
+			return;
+		}
+
+		uint32 argumentOffset = *pIp;
 		uint8 type = CTheScripts::Read1ByteFromScript(pIp);
-		switch (type)
-		{
+		uint16 varIndex;
+		float value;
+
+		switch (type) {
 		case ARGUMENT_INT32:
+			if (*pIp > SIZE_SCRIPT_SPACE - 4)
+				goto truncated_argument;
 			ScriptParams[i] = CTheScripts::Read4BytesFromScript(pIp);
 			break;
+
 		case ARGUMENT_GLOBALVAR:
+			if (*pIp > SIZE_SCRIPT_SPACE - 2)
+				goto truncated_argument;
 			varIndex = CTheScripts::Read2BytesFromScript(pIp);
-			if (varIndex < 8 || varIndex >= CTheScripts::GetSizeOfVariableSpace()) {
+			if (varIndex < 8 || (uint32)varIndex + sizeof(int32) > CTheScripts::GetSizeOfVariableSpace()) {
 				printf("Invalid SCM global variable %u at script offset %u\n",
-					(unsigned)varIndex, (unsigned)(*pIp - 2));
-				ScriptParams[i] = 0;
+					(unsigned)varIndex, (unsigned)argumentOffset);
 			} else {
-				ScriptParams[i] = *((int32*)&CTheScripts::ScriptSpace[varIndex]);
+				memcpy(&ScriptParams[i], &CTheScripts::ScriptSpace[varIndex], sizeof(int32));
 			}
 			break;
+
 		case ARGUMENT_LOCALVAR:
+			if (*pIp > SIZE_SCRIPT_SPACE - 2)
+				goto truncated_argument;
 			varIndex = CTheScripts::Read2BytesFromScript(pIp);
 			if (varIndex >= ARRAY_SIZE(m_anLocalVariables)) {
 				printf("Invalid SCM local variable %u at script offset %u\n",
-					(unsigned)varIndex, (unsigned)(*pIp - 2));
-				ScriptParams[i] = 0;
+					(unsigned)varIndex, (unsigned)argumentOffset);
 			} else {
 				ScriptParams[i] = m_anLocalVariables[varIndex];
 			}
 			break;
+
 		case ARGUMENT_INT8:
+			if (*pIp >= SIZE_SCRIPT_SPACE)
+				goto truncated_argument;
 			ScriptParams[i] = (int8)CTheScripts::Read1ByteFromScript(pIp);
 			break;
+
 		case ARGUMENT_INT16:
+			if (*pIp > SIZE_SCRIPT_SPACE - 2)
+				goto truncated_argument;
 			ScriptParams[i] = (int16)CTheScripts::Read2BytesFromScript(pIp);
 			break;
+
 		case ARGUMENT_FLOAT:
-			tmp = CTheScripts::ReadFloatFromScript(pIp);
-			ScriptParams[i] = *(int32*)&tmp;
+			if (*pIp > SIZE_SCRIPT_SPACE - sizeof(float))
+				goto truncated_argument;
+			value = CTheScripts::ReadFloatFromScript(pIp);
+			memcpy(&ScriptParams[i], &value, sizeof(value));
 			break;
+
 		case ARGUMENT_END:
 			printf("Unexpected SCM argument terminator at script offset %u\n",
-				(unsigned)(*pIp - 1));
-			ScriptParams[i] = 0;
-			break;
+				(unsigned)argumentOffset);
+			return;
+
 		default:
 			if (type > ARGUMENT_FLOAT) {
-				printf("SCM short string used where numeric argument was expected at script offset %u\n",
-					(unsigned)(*pIp - 1));
-				for (int byte = 1; byte < 8; byte++)
+				if (*pIp > SIZE_SCRIPT_SPACE - 7)
+					goto truncated_argument;
+				for (int byte = 0; byte < 7; byte++)
 					CTheScripts::Read1ByteFromScript(pIp);
-				ScriptParams[i] = 0;
+				printf("SCM inline string used where numeric argument was expected at script offset %u\n",
+					(unsigned)argumentOffset);
 			} else {
 				printf("Invalid SCM argument type %u at script offset %u\n",
-					(unsigned)type, (unsigned)(*pIp - 1));
-				ScriptParams[i] = 0;
+					(unsigned)type, (unsigned)argumentOffset);
+				return;
 			}
 			break;
 		}
+		continue;
+
+truncated_argument:
+		printf("Truncated SCM argument at script offset %u\n", (unsigned)argumentOffset);
+		*pIp = SIZE_SCRIPT_SPACE;
+		return;
 	}
 }
 

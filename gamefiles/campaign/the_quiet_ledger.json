@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "campaign": "the_quiet_ledger",
+  "title": "The Quiet Ledger",
+  "setting": "Liberty City, 2001",
+  "missions": [
+    {
+      "id": "LR01",
+      "title": "Dead Drop",
+      "chapter": 1,
+      "contact": "Mara Velez",
+      "start": {"district": "Portland", "location": "Mara's garage"},
+      "prerequisites": [],
+      "briefing": [
+        {"speaker": "Mara", "text": "Nico missed his check-in. He was carrying a parcel from the freight terminal. Go find it before somebody else does."},
+        {"speaker": "Elias", "text": "You want the parcel, or you want Nico?"},
+        {"speaker": "Mara", "text": "Tonight? I'll take either one."}
+      ],
+      "objectives": [
+        {"id": "meet_mara", "type": "reach_contact", "target": "mara_garage", "success": "Mara gives you the locker number."},
+        {"id": "reach_terminal", "type": "reach_location", "target": "portland_freight_terminal", "success": "The terminal lights are still on."},
+        {"id": "search_lockers", "type": "interact", "target": "damaged_loading_locker", "success": "The parcel is here. The seal has been cut."},
+        {"id": "escape_terminal", "type": "escape_pursuit", "target": "pursuit_zone_portland", "success": "You have lost the men from the terminal."},
+        {"id": "return_garage", "type": "reach_location", "target": "mara_garage", "success": "Mara opens the parcel and finds the ledger."}
+      ],
+      "choice": {
+        "id": "ledger_decision",
+        "prompt": "What should happen to the ledger?",
+        "options": [
+          {
+            "id": "keep_it_quiet",
+            "label": "Keep it quiet",
+            "effects": {"story_route": "quiet", "courier_trust": 15, "dock_union_trust": 5, "fixer_trust": 10, "city_heat": -10, "ledger_secured": true}
+          },
+          {
+            "id": "burn_the_ledger",
+            "label": "Burn the ledger",
+            "effects": {"story_route": "aggressive", "courier_trust": -10, "dock_union_trust": -15, "fixer_trust": 5, "city_heat": 20, "ledger_secured": true}
+          }
+        ]
+      },
+      "failure": {"conditions": ["player_wasted", "parcel_destroyed"], "retry": true, "preserve_choice_state": true},
+      "completion": {"campaign_flag": "LR01_COMPLETE", "unlock": ["LR02"]}
+    },
+    {
+      "id": "LR02",
+      "title": "A Favor on the Waterfront",
+      "chapter": 1,
+      "contact": "Jonah Pike",
+      "start": {"district": "Portland", "location": "Mara's garage"},
+      "prerequisites": ["LR01_COMPLETE"],
+      "route_conditions": [
+        {"route": "quiet", "briefing_variant": "quiet"},
+        {"route": "aggressive", "briefing_variant": "aggressive"}
+      ],
+      "briefing": [
+        {"speaker": "Jonah", "text": "A clinic shipment is being redirected. I need the container found before the night crew moves it."},
+        {"speaker": "Elias", "text": "And if the crew gets there first?"},
+        {"speaker": "Jonah", "text": "Then we make sure the people who need it still get it."}
+      ],
+      "objectives": [
+        {"id": "find_container", "type": "identify_vehicle", "target": "clinic_container_truck", "success": "The container number matches Jonah's note."},
+        {"id": "secure_cargo", "type": "vehicle_interaction", "target": "clinic_container_truck", "success": "The truck is under your control."},
+        {"id": "deliver_cargo", "type": "reach_location", "target": "union_storage_yard", "success": "The shipment is safe."}
+      ],
+      "choice": {
+        "id": "waterfront_method",
+        "prompt": "How do you handle the transfer?",
+        "options": [
+          {"id": "quiet_transfer", "label": "Move the truck without drawing attention", "effects": {"dock_union_trust": 15, "city_heat": -5}},
+          {"id": "force_transfer", "label": "Push through the roadblock", "effects": {"dock_union_trust": 5, "city_heat": 15}}
+        ]
+      },
+      "failure": {"conditions": ["cargo_destroyed", "truck_abandoned"], "retry": true, "preserve_choice_state": false},
+      "completion": {"campaign_flag": "LR02_COMPLETE", "unlock": ["LR03"]}
+    },
+    {
+      "id": "LR03",
+      "title": "The Man Who Pays Twice",
+      "chapter": 1,
+      "contact": "Silas Rook",
+      "start": {"district": "Saint Mark's", "location": "Market payphone"},
+      "prerequisites": ["LR02_COMPLETE"],
+      "briefing": [
+        {"speaker": "Silas", "text": "A page went missing. I would like it returned before the wrong person reads it."},
+        {"speaker": "Elias", "text": "You keep saying 'wrong person' like there's a right one."},
+        {"speaker": "Silas", "text": "In this city, there is usually only a better-paid one."}
+      ],
+      "objectives": [
+        {"id": "locate_courier", "type": "reach_location", "target": "market_meet", "success": "The courier is already waiting."},
+        {"id": "recover_page", "type": "interact", "target": "duplicate_ledger_page", "success": "The page is in your hands."},
+        {"id": "choose_recipient", "type": "branch", "target": "ledger_page_recipient", "success": "The page has a new owner."}
+      ],
+      "choice": {
+        "id": "page_recipient",
+        "prompt": "Who gets the duplicate page?",
+        "options": [
+          {"id": "silas", "label": "Give it to Silas", "effects": {"fixer_trust": 20, "courier_trust": -5, "city_heat": 5}},
+          {"id": "mercer", "label": "Give it to Detective Mercer", "effects": {"city_heat": -10, "fixer_trust": -20}},
+          {"id": "mara", "label": "Return it to Mara", "effects": {"courier_trust": 20, "fixer_trust": -5}}
+        ]
+      },
+      "failure": {"conditions": ["player_wasted", "page_lost"], "retry": true, "preserve_choice_state": false},
+      "completion": {"campaign_flag": "LR03_COMPLETE", "unlock": ["LR04_NEIGHBORHOOD", "LR04_FIXER", "LR04_INVESTIGATION"]}
+    }
+  ]
+}

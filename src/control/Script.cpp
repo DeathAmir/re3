@@ -387,7 +387,8 @@ void CRunningScript::CollectParameters(uint32* pIp, int16 total)
 	for (int16 i = 0; i < total; i++){
 		float tmp;
 		uint16 varIndex;
-		switch (CTheScripts::Read1ByteFromScript(pIp))
+		uint8 type = CTheScripts::Read1ByteFromScript(pIp);
+		switch (type)
 		{
 		case ARGUMENT_INT32:
 			ScriptParams[i] = CTheScripts::Read4BytesFromScript(pIp);
@@ -417,7 +418,8 @@ void CRunningScript::CollectParameters(uint32* pIp, int16 total)
 				ScriptParams[i] = 0;
 			return;
 		default:
-			script_assert(0);
+			printf("Unsupported script parameter type %u at script offset %u\\n",
+				(unsigned)type, (unsigned)(*pIp - 1));
 			for(; i < total; i++)
 				ScriptParams[i] = 0;
 			return;

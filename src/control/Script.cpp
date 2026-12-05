@@ -412,9 +412,15 @@ void CRunningScript::CollectParameters(uint32* pIp, int16 total)
 			tmp = CTheScripts::ReadFloatFromScript(pIp);
 			ScriptParams[i] = *(int32*)&tmp;
 			break;
+		case ARGUMENT_END:
+			for(; i < total; i++)
+				ScriptParams[i] = 0;
+			return;
 		default:
 			script_assert(0);
-			break;
+			for(; i < total; i++)
+				ScriptParams[i] = 0;
+			return;
 		}
 	}
 }

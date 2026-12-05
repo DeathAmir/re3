@@ -1,0 +1,24 @@
+name: Liberty Campaign Tests
+
+on:
+  push:
+    paths:
+      - "src/campaign/**"
+      - "tests/liberty_campaign_tests.cpp"
+      - ".github/workflows/liberty-campaign-tests.yml"
+  pull_request:
+    paths:
+      - "src/campaign/**"
+      - "tests/liberty_campaign_tests.cpp"
+      - ".github/workflows/liberty-campaign-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build campaign tests
+        run: g++ -std=c++11 -Wall -Wextra -Werror -pedantic src/campaign/LibertyCampaign.cpp tests/liberty_campaign_tests.cpp -o liberty-campaign-tests
+      - name: Run campaign tests
+        run: ./liberty-campaign-tests

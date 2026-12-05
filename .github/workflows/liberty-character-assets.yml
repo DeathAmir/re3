@@ -1,0 +1,28 @@
+name: Liberty Reimagined Character Assets
+
+on:
+  push:
+    paths:
+      - "tools/generate_liberty_characters.py"
+      - ".github/workflows/liberty-character-assets.yml"
+  workflow_dispatch:
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Generate original character meshes
+        run: python tools/generate_liberty_characters.py
+      - name: Validate OBJ output
+        run: |
+          test "$(find build/liberty-models -name '*.obj' | wc -l)" -eq 4
+          for file in build/liberty-models/*.obj; do grep -q '^v ' "$file"; grep -q '^f ' "$file"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liberty-reimagined-character-models
+          path: build/liberty-models/
+          if-no-files-found: error

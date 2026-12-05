@@ -395,34 +395,52 @@ void CRunningScript::CollectParameters(uint32* pIp, int16 total)
 			break;
 		case ARGUMENT_GLOBALVAR:
 			varIndex = CTheScripts::Read2BytesFromScript(pIp);
-			script_assert(varIndex >= 8 && varIndex < CTheScripts::GetSizeOfVariableSpace());
-			ScriptParams[i] = *((int32*)&CTheScripts::ScriptSpace[varIndex]);
+			if (varIndex < 8 || varIndex >= CTheScripts::GetSizeOfVariableSpace()) {
+				printf("Invalid SCM global variable %u at script offset %u\\n",
+					(unsigned)varIndex, (unsigned)(*pIp - 2));
+				ScriptParams[i] = 0;
+			} else {
+				ScriptParams[i] = *((int32*)&CTheScripts::ScriptSpace[varIndex]);
+			}
 			break;
 		case ARGUMENT_LOCALVAR:
 			varIndex = CTheScripts::Read2BytesFromScript(pIp);
-			script_assert(varIndex >= 0 && varIndex < ARRAY_SIZE(m_anLocalVariables));
-			ScriptParams[i] = m_anLocalVariables[varIndex];
+			if (varIndex >= ARRAY_SIZE(m_anLocalVariables)) {
+				printf("Invalid SCM local variable %u at script offset %u\\n",
+					(unsigned)varIndex, (unsigned)(*pIp - 2));
+				ScriptParams[i] = 0;
+			} else {
+				ScriptParams[i] = m_anLocalVariables[varIndex];
+			}
 			break;
 		case ARGUMENT_INT8:
-			ScriptParams[i] = CTheScripts::Read1ByteFromScript(pIp);
+			ScriptParams[i] = (int8)CTheScripts::Read1ByteFromScript(pIp);
 			break;
 		case ARGUMENT_INT16:
-			ScriptParams[i] = CTheScripts::Read2BytesFromScript(pIp);
+			ScriptParams[i] = (int16)CTheScripts::Read2BytesFromScript(pIp);
 			break;
 		case ARGUMENT_FLOAT:
 			tmp = CTheScripts::ReadFloatFromScript(pIp);
 			ScriptParams[i] = *(int32*)&tmp;
 			break;
 		case ARGUMENT_END:
-			for(; i < total; i++)
-				ScriptParams[i] = 0;
-			return;
+			printf("Unexpected SCM argument terminator at script offset %u\\n",
+				(unsigned)(*pIp - 1));
+			ScriptParams[i] = 0;
+			break;
 		default:
-			printf("Unsupported script parameter type %u at script offset %u\\n",
-				(unsigned)type, (unsigned)(*pIp - 1));
-			for(; i < total; i++)
+			if (type > ARGUMENT_FLOAT) {
+				printf("SCM short string used where numeric argument was expected at script offset %u\\n",
+					(unsigned)(*pIp - 1));
+				for (int byte = 1; byte < 8; byte++)
+					CTheScripts::Read1ByteFromScript(pIp);
 				ScriptParams[i] = 0;
-			return;
+			} else {
+				printf("Invalid SCM argument type %u at script offset %u\\n",
+					(unsigned)type, (unsigned)(*pIp - 1));
+				ScriptParams[i] = 0;
+			}
+			break;
 		}
 	}
 }
@@ -1324,32 +1342,61 @@ int8 CRunningScript::ProcessCommands0To99(int32 command)
 		CollectParameters(&m_nIp, 1);
 		script_assert(ScriptParams[0] >= 0);
 		CRunningScript* pNew = CTheScripts::StartNewScript(ScriptParams[0]);
-		int8 type = CTheScripts::Read1ByteFromScript(&m_nIp);
+		uint8 type = CTheScripts::Read1ByteFromScript(&m_nIp);
 		float tmp;
-		for (int i = 0; type != ARGUMENT_END; type = CTheScripts::Read1ByteFromScript(&m_nIp), i++) {
+		uint32 argumentIndex = 0;
+		while (type != ARGUMENT_END) {
+			int32 value = 0;
+			bool supported = true;
 			switch (type) {
 			case ARGUMENT_INT32:
-				pNew->m_anLocalVariables[i] = CTheScripts::Read4BytesFromScript(&m_nIp);
+				value = CTheScripts::Read4BytesFromScript(&m_nIp);
 				break;
 			case ARGUMENT_GLOBALVAR:
-				pNew->m_anLocalVariables[i] = *(int32*)&CTheScripts::ScriptSpace[(uint16)CTheScripts::Read2BytesFromScript(&m_nIp)];
+			{
+				uint16 varIndex = CTheScripts::Read2BytesFromScript(&m_nIp);
+				if (varIndex >= 8 && varIndex < CTheScripts::GetSizeOfVariableSpace())
+					value = *(int32*)&CTheScripts::ScriptSpace[varIndex];
+				else
+					printf("Invalid SCM global variable %u in START_NEW_SCRIPT\\n", (unsigned)varIndex);
 				break;
+			}
 			case ARGUMENT_LOCALVAR:
-				pNew->m_anLocalVariables[i] = m_anLocalVariables[CTheScripts::Read2BytesFromScript(&m_nIp)];
+			{
+				uint16 varIndex = CTheScripts::Read2BytesFromScript(&m_nIp);
+				if (varIndex < ARRAY_SIZE(m_anLocalVariables))
+					value = m_anLocalVariables[varIndex];
+				else
+					printf("Invalid SCM local variable %u in START_NEW_SCRIPT\\n", (unsigned)varIndex);
 				break;
+			}
 			case ARGUMENT_INT8:
-				pNew->m_anLocalVariables[i] = CTheScripts::Read1ByteFromScript(&m_nIp);
+				value = (int8)CTheScripts::Read1ByteFromScript(&m_nIp);
 				break;
 			case ARGUMENT_INT16:
-				pNew->m_anLocalVariables[i] = CTheScripts::Read2BytesFromScript(&m_nIp);
+				value = (int16)CTheScripts::Read2BytesFromScript(&m_nIp);
 				break;
 			case ARGUMENT_FLOAT:
 				tmp = CTheScripts::ReadFloatFromScript(&m_nIp);
-				pNew->m_anLocalVariables[i] = *(int32*)&tmp;
+				value = *(int32*)&tmp;
 				break;
 			default:
+				if (type > ARGUMENT_FLOAT) {
+					for (int byte = 1; byte < 8; byte++)
+						CTheScripts::Read1ByteFromScript(&m_nIp);
+					printf("SCM short string passed to START_NEW_SCRIPT; local argument set to zero\\n");
+				} else {
+					printf("Invalid SCM argument type %u in START_NEW_SCRIPT\\n", (unsigned)type);
+				}
+				supported = false;
 				break;
 			}
+			if (argumentIndex < ARRAY_SIZE(pNew->m_anLocalVariables))
+				pNew->m_anLocalVariables[argumentIndex] = value;
+			else
+				printf("Too many START_NEW_SCRIPT arguments; extra argument skipped\\n");
+			argumentIndex++;
+			type = CTheScripts::Read1ByteFromScript(&m_nIp);
 		}
 		return 0;
 	}

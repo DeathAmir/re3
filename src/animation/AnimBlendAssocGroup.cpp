@@ -13,6 +13,7 @@
 #include "General.h"
 #include "RwHelper.h"
 #include "ModelInfo.h"
+#include "ModelIndices.h"
 #include "AnimManager.h"
 #include "RpAnimBlend.h"
 #include "AnimBlendAssociation.h"
@@ -131,15 +132,43 @@ CAnimBlendAssocGroup::CreateAssociations(const char *name)
 		DestroyAssociations();
 
 	animBlock = CAnimManager::GetAnimationBlock(name);
+	if(animBlock == nil){
+		printf("Animation block %s was not found\n", name);
+		return;
+	}
+
+	CBaseModelInfo *fallbackModel = CModelInfo::GetModelInfo(MI_COP);
+	if(fallbackModel == nil){
+		printf("Fallback pedestrian model is unavailable for animation block %s\n", name);
+		return;
+	}
+
 	assocList = new CAnimBlendAssociation[animBlock->numAnims];
 	numAssociations = 0;
 
 	for(i = 0; i < animBlock->numAnims; i++){
 		CAnimBlendHierarchy *anim = CAnimManager::GetAnimation(animBlock->firstIndex + i);
+		if(anim == nil){
+			printf("Animation %d in block %s was not found\n", i, name);
+			DestroyAssociations();
+			return;
+		}
+
 		CBaseModelInfo *model = GetModelFromName(anim->name);
-		assert(model);
-		printf("Associated anim %s with model %s\n", anim->name, model->GetModelName());
+		if(model == nil){
+			model = fallbackModel;
+			printf("No model found for animation %s; using fallback model %s\n",
+				anim->name, model->GetModelName());
+		}else{
+			printf("Associated anim %s with model %s\n", anim->name, model->GetModelName());
+		}
+
 		RpClump *clump = (RpClump*)model->CreateInstance();
+		if(clump == nil){
+			printf("Could not create model instance for animation %s\n", anim->name);
+			DestroyAssociations();
+			return;
+		}
 #ifdef PED_SKIN
 		if(IsClumpSkinned(clump))
 			RpClumpForAllAtomics(clump, AtomicRemoveAnimFromSkinCB, nil);

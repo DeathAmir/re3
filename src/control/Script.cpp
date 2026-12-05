@@ -487,57 +487,134 @@ truncated_argument:
 int32 CRunningScript::CollectNextParameterWithoutIncreasingPC(uint32 ip)
 {
 	uint32* pIp = &ip;
-	float tmp;
-	switch (CTheScripts::Read1ByteFromScript(pIp))
-	{
+	if (ip >= SIZE_SCRIPT_SPACE) {
+		printf("SCM parameter peek outside script space at offset %u\\n", (unsigned)ip);
+		return 0;
+	}
+
+	uint32 argumentOffset = ip;
+	uint8 argumentType = CTheScripts::Read1ByteFromScript(pIp);
+	uint16 varIndex;
+	int32 value;
+	float floatValue;
+
+	switch (argumentType) {
 	case ARGUMENT_INT32:
+		if (*pIp > SIZE_SCRIPT_SPACE - sizeof(int32))
+			break;
 		return CTheScripts::Read4BytesFromScript(pIp);
 	case ARGUMENT_GLOBALVAR:
-		return *((int32*)&CTheScripts::ScriptSpace[(uint16)CTheScripts::Read2BytesFromScript(pIp)]);
+		if (*pIp > SIZE_SCRIPT_SPACE - sizeof(uint16))
+			break;
+		varIndex = CTheScripts::Read2BytesFromScript(pIp);
+		if (varIndex < 8 || (uint32)varIndex + sizeof(int32) > CTheScripts::GetSizeOfVariableSpace())
+			break;
+		memcpy(&value, &CTheScripts::ScriptSpace[varIndex], sizeof(value));
+		return value;
 	case ARGUMENT_LOCALVAR:
-		return m_anLocalVariables[CTheScripts::Read2BytesFromScript(pIp)];
+		if (*pIp > SIZE_SCRIPT_SPACE - sizeof(uint16))
+			break;
+		varIndex = CTheScripts::Read2BytesFromScript(pIp);
+		if (varIndex >= ARRAY_SIZE(m_anLocalVariables))
+			break;
+		return m_anLocalVariables[varIndex];
 	case ARGUMENT_INT8:
-		return CTheScripts::Read1ByteFromScript(pIp);
+		if (*pIp >= SIZE_SCRIPT_SPACE)
+			break;
+		return (int8)CTheScripts::Read1ByteFromScript(pIp);
 	case ARGUMENT_INT16:
-		return CTheScripts::Read2BytesFromScript(pIp);
+		if (*pIp > SIZE_SCRIPT_SPACE - sizeof(int16))
+			break;
+		return (int16)CTheScripts::Read2BytesFromScript(pIp);
 	case ARGUMENT_FLOAT:
-		tmp = CTheScripts::ReadFloatFromScript(pIp);
-		return *(int32*)&tmp;
+		if (*pIp > SIZE_SCRIPT_SPACE - sizeof(float))
+			break;
+		floatValue = CTheScripts::ReadFloatFromScript(pIp);
+		memcpy(&value, &floatValue, sizeof(value));
+		return value;
 	default:
-		script_assert(0);
+		break;
 	}
-	return -1;
+
+	printf("Invalid or truncated SCM parameter peek (type %u) at script offset %u\\n",
+		(unsigned)argumentType, (unsigned)argumentOffset);
+	return 0;
 }
 
 void CRunningScript::StoreParameters(uint32* pIp, int16 number)
 {
-	for (int16 i = 0; i < number; i++){
-		switch (CTheScripts::Read1ByteFromScript(pIp)) {
-		case ARGUMENT_GLOBALVAR:
-			*(int32*)&CTheScripts::ScriptSpace[(uint16)CTheScripts::Read2BytesFromScript(pIp)] = ScriptParams[i];
-			break;
-		case ARGUMENT_LOCALVAR:
-			m_anLocalVariables[CTheScripts::Read2BytesFromScript(pIp)] = ScriptParams[i];
-			break;
-		default:
-			script_assert(0);
+	if (number <= 0)
+		return;
+	if (number > ARRAY_SIZE(ScriptParams)) {
+		printf("Invalid SCM store parameter count %d at script offset %u\\n", (int)number, (unsigned)*pIp);
+		number = ARRAY_SIZE(ScriptParams);
+	}
+
+	for (int16 i = 0; i < number; i++) {
+		if (*pIp >= SIZE_SCRIPT_SPACE) {
+			printf("SCM store parameter outside script space at offset %u\\n", (unsigned)*pIp);
+			return;
 		}
+
+		uint32 argumentOffset = *pIp;
+		uint8 argumentType = CTheScripts::Read1ByteFromScript(pIp);
+		uint16 varIndex;
+
+		if (argumentType == ARGUMENT_GLOBALVAR) {
+			if (*pIp > SIZE_SCRIPT_SPACE - sizeof(uint16))
+				goto invalid_store_argument;
+			varIndex = CTheScripts::Read2BytesFromScript(pIp);
+			if (varIndex < 8 || (uint32)varIndex + sizeof(int32) > CTheScripts::GetSizeOfVariableSpace())
+				goto invalid_store_argument;
+			memcpy(&CTheScripts::ScriptSpace[varIndex], &ScriptParams[i], sizeof(int32));
+		} else if (argumentType == ARGUMENT_LOCALVAR) {
+			if (*pIp > SIZE_SCRIPT_SPACE - sizeof(uint16))
+				goto invalid_store_argument;
+			varIndex = CTheScripts::Read2BytesFromScript(pIp);
+			if (varIndex >= ARRAY_SIZE(m_anLocalVariables))
+				goto invalid_store_argument;
+			m_anLocalVariables[varIndex] = ScriptParams[i];
+		} else {
+			goto invalid_store_argument;
+		}
+		continue;
+
+invalid_store_argument:
+		printf("Invalid SCM output variable (type %u) at script offset %u\\n",
+			(unsigned)argumentType, (unsigned)argumentOffset);
+		*pIp = SIZE_SCRIPT_SPACE;
+		return;
 	}
 }
 
 int32 *CRunningScript::GetPointerToScriptVariable(uint32* pIp, int16 type)
 {
-	switch (CTheScripts::Read1ByteFromScript(pIp))
-	{
-	case ARGUMENT_GLOBALVAR:
-		script_assert(type == VAR_GLOBAL);
-		return (int32*)&CTheScripts::ScriptSpace[(uint16)CTheScripts::Read2BytesFromScript(pIp)];
-	case ARGUMENT_LOCALVAR:
-		script_assert(type == VAR_LOCAL);
-		return &m_anLocalVariables[CTheScripts::Read2BytesFromScript(pIp)];
-	default:
-		script_assert(0);
+	if (*pIp >= SIZE_SCRIPT_SPACE) {
+		printf("SCM variable pointer outside script space at offset %u\\n", (unsigned)*pIp);
+		return nil;
 	}
+
+	uint32 argumentOffset = *pIp;
+	uint8 argumentType = CTheScripts::Read1ByteFromScript(pIp);
+	uint16 varIndex;
+
+	if (*pIp > SIZE_SCRIPT_SPACE - sizeof(uint16)) {
+		printf("Truncated SCM variable pointer at offset %u\\n", (unsigned)argumentOffset);
+		*pIp = SIZE_SCRIPT_SPACE;
+		return nil;
+	}
+	varIndex = CTheScripts::Read2BytesFromScript(pIp);
+
+	if (argumentType == ARGUMENT_GLOBALVAR && type == VAR_GLOBAL &&
+		varIndex >= 8 && (uint32)varIndex + sizeof(int32) <= CTheScripts::GetSizeOfVariableSpace())
+		return (int32*)&CTheScripts::ScriptSpace[varIndex];
+
+	if (argumentType == ARGUMENT_LOCALVAR && type == VAR_LOCAL &&
+		varIndex < ARRAY_SIZE(m_anLocalVariables))
+		return &m_anLocalVariables[varIndex];
+
+	printf("Invalid SCM variable reference (type %u, variable %u) at script offset %u\\n",
+		(unsigned)argumentType, (unsigned)varIndex, (unsigned)argumentOffset);
 	return nil;
 }
 

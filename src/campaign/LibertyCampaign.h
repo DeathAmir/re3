@@ -50,6 +50,7 @@ public:
 private:
 	State state;
 	static int16_t ClampValue(int value);
+	static int16_t ClampHeat(int value);
 	bool IsValid() const;
 };
 

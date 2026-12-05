@@ -76,6 +76,15 @@ int16_t Campaign::ClampValue(int value)
 	return (int16_t)value;
 }
 
+int16_t Campaign::ClampHeat(int value)
+{
+	if (value < 0)
+		return 0;
+	if (value > 100)
+		return 100;
+	return (int16_t)value;
+}
+
 bool Campaign::IsValid() const
 {
 	return state.schemaVersion == SAVE_VERSION &&
@@ -107,14 +116,14 @@ bool Campaign::ResolveFirstJob(FirstJobChoice choice)
 		state.courierTrust = ClampValue(state.courierTrust + 15);
 		state.dockUnionTrust = ClampValue(state.dockUnionTrust + 5);
 		state.fixerTrust = ClampValue(state.fixerTrust + 10);
-		state.cityHeat = ClampValue(state.cityHeat - 10);
+		state.cityHeat = ClampHeat(state.cityHeat - 10);
 		break;
 	case CHOICE_BURN_THE_LEDGER:
 		state.storyRoute = ROUTE_AGGRESSIVE;
 		state.courierTrust = ClampValue(state.courierTrust - 10);
 		state.dockUnionTrust = ClampValue(state.dockUnionTrust - 15);
 		state.fixerTrust = ClampValue(state.fixerTrust + 5);
-		state.cityHeat = ClampValue(state.cityHeat + 20);
+		state.cityHeat = ClampHeat(state.cityHeat + 20);
 		break;
 	default:
 		return false;

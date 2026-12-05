@@ -2,6 +2,7 @@
 #include "platform.h"
 
 #include "Game.h"
+#include "LibertyCampaignRuntime.h"
 #include "main.h"
 #include "RwHelper.h"
 #include "Accident.h"
@@ -1044,6 +1045,7 @@ void CGame::Process(void)
 		PUSH_MEMID(MEMID_SCRIPT);
 		CTheScripts::Process();
 		POP_MEMID();
+		LibertyCampaignRuntime::Process();
 
 		CCollision::Update();
 		CTrain::UpdateTrains();

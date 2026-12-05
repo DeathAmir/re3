@@ -1347,7 +1347,6 @@ int8 CRunningScript::ProcessCommands0To99(int32 command)
 		uint32 argumentIndex = 0;
 		while (type != ARGUMENT_END) {
 			int32 value = 0;
-			bool supported = true;
 			switch (type) {
 			case ARGUMENT_INT32:
 				value = CTheScripts::Read4BytesFromScript(&m_nIp);
@@ -1388,7 +1387,6 @@ int8 CRunningScript::ProcessCommands0To99(int32 command)
 				} else {
 					printf("Invalid SCM argument type %u in START_NEW_SCRIPT\\n", (unsigned)type);
 				}
-				supported = false;
 				break;
 			}
 			if (argumentIndex < ARRAY_SIZE(pNew->m_anLocalVariables))

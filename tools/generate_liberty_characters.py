@@ -69,7 +69,6 @@ def build(name, palette, variant):
         box(0,-.15,.87,.43,.03,.09,"accent")
     else:
         box(0,-.15,.73,.08,.03,.42,"accent")
-    ellipsoid(0,.005,1.69,.195,.185,.085,"accent",) if False else None
     ellipsoid(0,.005,1.69,.195,.185,.085,"accent")
     obj=[f"mtllib {name}.mtl",f"o {name}"]
     obj.extend("v %.5f %.5f %.5f"%v for v in vertices)
